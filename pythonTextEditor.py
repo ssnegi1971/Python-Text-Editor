@@ -22,6 +22,9 @@ Features
     * Close file, Go to line, Find & replace (case / whole word / regex)
     * Every match is highlighted yellow in the editor as you type; the match
       Find jumps to is amber
+    * Syntax colours for Python, JavaScript/TypeScript, Java, C#, C/C++, Go,
+      Rust, Ruby, PHP, Swift, SQL, shell, PowerShell, JSON, YAML, TOML, INI,
+      HTML/XML, CSS and Markdown - with a light/dark theme and text zoom
 
 Standard library only: tkinter. No third-party packages.
 
@@ -33,6 +36,8 @@ Keys:
     Ctrl+N  new file        Ctrl+O  open file       Ctrl+Shift+O  choose folder
     Ctrl+S  save            Ctrl+Shift+S  save as   Ctrl+W  close file
     Ctrl+F  find & replace  Ctrl+G  go to line      F5      rescan folder
+    Ctrl+Shift+H  syntax colours on/off    Ctrl+Shift+D  dark theme
+    Ctrl+plus / Ctrl+minus  larger / smaller text
     Delete  remove the selected row from the left pane      Ctrl+Q  quit
 
 Notes:
@@ -44,6 +49,7 @@ Notes:
 from __future__ import annotations
 
 import argparse
+import base64
 import os
 import re
 import sys
@@ -100,6 +106,53 @@ MATCH_BG = "#fff59d"          # every find hit
 MATCH_CURRENT_BG = "#ffb300"    # the hit Find just jumped to
 ROW_CURRENT_BG = "#e8f0fe"
 CLOSE_GLYPH = "\u00d7"
+CLOSE_COL_WIDTH = 36            # wide enough for the x, never clipped
+
+# The window icon (a 64x64 PNG), so the titlebar and taskbar match the
+# shortcut even when this runs as a frozen .exe.
+ICON_PNG_B64 = (
+    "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"
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -256,6 +309,297 @@ def index_to_offset(content: str, index: str) -> int:
             return len(content)
         pos = nxt + 1
     return min(pos + col, len(content))
+
+
+# --------------------------------------------------------------------------- #
+# Syntax colours (pure functions - no Tk needed, so they can be tested)
+# --------------------------------------------------------------------------- #
+LANGUAGE_BY_EXT = {
+    ".py": "python", ".pyw": "python", ".pyi": "python",
+    ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript",
+    ".cjs": "javascript", ".ts": "javascript", ".tsx": "javascript",
+    ".java": "java", ".kt": "java", ".kts": "java", ".scala": "java",
+    ".cs": "csharp", ".swift": "swift",
+    ".c": "c", ".h": "c", ".cc": "c", ".cpp": "c", ".cxx": "c",
+    ".hpp": "c", ".hxx": "c", ".hh": "c",
+    ".go": "go", ".rs": "rust", ".rb": "ruby", ".php": "php",
+    ".sql": "sql", ".sh": "shell", ".bash": "shell", ".zsh": "shell",
+    ".ps1": "powershell", ".bat": "batch", ".cmd": "batch",
+    ".json": "json", ".jsonl": "json",
+    ".yaml": "yaml", ".yml": "yaml", ".toml": "toml",
+    ".ini": "ini", ".cfg": "ini", ".conf": "ini", ".properties": "ini",
+    ".html": "html", ".htm": "html", ".xml": "html", ".svg": "html", ".vue": "html",
+    ".css": "css", ".scss": "css", ".sass": "css", ".less": "css",
+    ".md": "markdown", ".markdown": "markdown", ".rst": "markdown",
+}
+
+_STR = r'"(?:\\.|[^"\\\n])*"' + "|" + r"'(?:\\.|[^'\\\n])*'"
+
+LANGUAGES = {
+    "python": {
+        "keywords": """and as assert async await break class continue def del elif
+            else except finally for from global if import in is lambda nonlocal not
+            or pass raise return try while with yield None True False self""",
+        "line": r"#[^\n]*",
+        "block": None,
+        "triple": r'\"\"\"(?:.|\n)*?\"\"\"|\'\'\'(?:.|\n)*?\'\'\'',
+        "strings": _STR,
+        "decorator": r"@[A-Za-z_][\w.]*",
+    },
+    "javascript": {
+        "keywords": """await async break case catch class const continue debugger
+            default delete do else export extends finally for from function get if
+            import in instanceof let new of return set static super switch this throw
+            try typeof var void while with yield null true false undefined""",
+        "line": r"//[^\n]*",
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR + "|" + r"`(?:\\.|[^`\\])*`",
+    },
+    "java": {
+        "keywords": """abstract boolean break byte case catch char class const
+            continue default do double else enum extends final finally float for if
+            implements import instanceof int interface long native new package private
+            protected public return short static super switch synchronized this throw
+            throws try void volatile while var record fun val null true false""",
+        "line": r"//[^\n]*",
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR,
+        "decorator": r"@[A-Za-z_][\w.]*",
+    },
+    "csharp": {
+        "keywords": """abstract as base bool break byte case catch char class const
+            continue decimal default delegate do double else enum event explicit
+            extern false finally fixed float for foreach get goto if implicit in int
+            interface internal is lock long namespace new null object operator out
+            override params private protected public readonly ref return sealed set
+            short sizeof static string struct switch this throw true try typeof uint
+            using var virtual void while async await""",
+        "line": r"//[^\n]*",
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR,
+    },
+    "c": {
+        "keywords": """auto break case char const continue default do double else
+            enum extern float for goto if inline int long register restrict return
+            short signed sizeof static struct switch typedef union unsigned void
+            volatile while class namespace template public private protected virtual
+            using new delete nullptr true false bool constexpr auto""",
+        "line": r"//[^\n]*",
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR,
+    },
+    "go": {
+        "keywords": """break case chan const continue default defer else fallthrough
+            for func go goto if import interface map package range return select
+            struct switch type var nil true false iota""",
+        "line": r"//[^\n]*",
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR + "|" + r"`[^`]*`",
+    },
+    "rust": {
+        "keywords": """as async await break const continue crate dyn else enum extern
+            false fn for if impl in let loop match mod move mut pub ref return self
+            Self static struct super trait true type unsafe use where while""",
+        "line": r"//[^\n]*",
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR,
+        "decorator": r"#!?\[[^\]\n]*\]",
+    },
+    "ruby": {
+        "keywords": """alias and begin break case class def defined do else elsif end
+            ensure false for if in module next nil not or redo rescue retry return
+            self super then true undef unless until when while yield require attr""",
+        "line": r"#[^\n]*",
+        "block": None,
+        "strings": _STR,
+    },
+    "php": {
+        "keywords": """abstract and array as break callable case catch class clone
+            const continue declare default do echo else elseif empty enddeclare endfor
+            endforeach endif endswitch endwhile extends final finally fn for foreach
+            function global goto if implements include instanceof insteadof interface
+            isset list namespace new or print private protected public require return
+            static switch throw trait try unset use var while yield null true false""",
+        "line": r"//[^\n]*|#[^\n]*",
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR,
+    },
+    "swift": {
+        "keywords": """associatedtype class deinit enum extension fileprivate func
+            import init inout internal let open operator private protocol public
+            rethrows static struct subscript typealias var break case continue
+            default defer do else fallthrough for guard if in repeat return switch
+            where while as catch false is nil super self throw throws true try""",
+        "line": r"//[^\n]*",
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR,
+        "decorator": r"@[A-Za-z_]\w*",
+    },
+    "sql": {
+        "ignore_case": True,
+        "keywords": """select from where insert into values update set delete create
+            table alter drop index join left right inner outer on group by order having
+            limit offset as and or not null is in like between distinct union all case
+            when then else end primary key foreign references default unique view
+            begin commit rollback transaction with exists count sum avg min max""",
+        "line": r"--[^\n]*",
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR,
+    },
+    "shell": {
+        "keywords": """if then else elif fi for while until do done case esac function
+            return in select local export readonly declare unset shift source alias
+            echo cd exit set trap""",
+        "line": r"#[^\n]*",
+        "block": None,
+        "strings": _STR,
+    },
+    "powershell": {
+        "ignore_case": True,
+        "keywords": """begin break catch class continue data do dynamicparam else
+            elseif end exit filter finally for foreach from function if in param
+            process return switch throw trap try until using var while""",
+        "line": r"#[^\n]*",
+        "block": r"<#(?:.|\n)*?#>",
+        "strings": _STR,
+    },
+    "batch": {
+        "ignore_case": True,
+        "keywords": """echo set if else goto call exit for in do rem not exist errorlevel
+            defined start cd pushd popd""",
+        "line": r"(?i)\brem\b[^\n]*|::[^\n]*",
+        "block": None,
+        "strings": _STR,
+    },
+    "json": {
+        "keywords": "true false null",
+        "line": None,
+        "block": None,
+        "strings": _STR,
+    },
+    "yaml": {
+        "keywords": "true false null yes no on off",
+        "line": r"#[^\n]*",
+        "block": None,
+        "strings": _STR,
+    },
+    "toml": {
+        "keywords": "true false",
+        "line": r"#[^\n]*",
+        "block": None,
+        "strings": _STR,
+    },
+    "ini": {
+        "keywords": "true false",
+        "line": r"[;#][^\n]*",
+        "block": None,
+        "strings": _STR,
+    },
+    "html": {
+        "ignore_case": True,
+        "keywords": "html head body div span script style link meta title a p img form input button table tr td th",
+        "line": None,
+        "block": r"<!--(?:.|\n)*?-->",
+        "strings": _STR,
+    },
+    "css": {
+        "keywords": "important media import keyframes font-face supports",
+        "line": None,
+        "block": r"/\*(?:.|\n)*?\*/",
+        "strings": _STR,
+    },
+    "markdown": {
+        "keywords": "",
+        "line": None,
+        "block": None,
+        "strings": _STR,
+    },
+}
+
+SYNTAX_TAGS = ("syn_comment", "syn_string", "syn_keyword", "syn_number",
+               "syn_decorator", "syn_func")
+
+THEMES = {
+    "light": {
+        "bg": "#ffffff", "fg": "#1f2937", "insert": "#111827",
+        "sel_bg": "#bfdbfe", "sel_fg": "#111827",
+        "gutter_bg": "#f3f4f6", "gutter_fg": "#9ca3af", "gutter_current": "#111827",
+        "comment": "#8c8c8c", "string": "#067d17", "keyword": "#0033b3",
+        "number": "#1750eb", "decorator": "#9c27b0", "func": "#795e26",
+    },
+    "dark": {
+        "bg": "#1e1e1e", "fg": "#d4d4d4", "insert": "#e5e7eb",
+        "sel_bg": "#264f78", "sel_fg": "#ffffff",
+        "gutter_bg": "#252526", "gutter_fg": "#6b7280", "gutter_current": "#e5e7eb",
+        "comment": "#6a9955", "string": "#ce9178", "keyword": "#569cd6",
+        "number": "#b5cea8", "decorator": "#c586c0", "func": "#dcdcaa",
+    },
+}
+
+MAX_HIGHLIGHT_CHARS = 400_000
+
+
+def detect_language(path: str | None) -> str:
+    """Language id for a file, or 'text' when we have no colouring for it."""
+    if not path:
+        return "text"
+    ext = os.path.splitext(path)[1].lower()
+    return LANGUAGE_BY_EXT.get(ext, "text")
+
+
+def _language_pattern(language: str):
+    spec = LANGUAGES.get(language)
+    if not spec:
+        return None
+    parts = []
+    if spec.get("block"):
+        parts.append(f"(?P<block>{spec['block']})")
+    if spec.get("triple"):
+        parts.append(f"(?P<triple>{spec['triple']})")
+    if spec.get("line"):
+        parts.append(f"(?P<comment>{spec['line']})")
+    if spec.get("strings"):
+        parts.append(f"(?P<string>{spec['strings']})")
+    if spec.get("decorator"):
+        parts.append(f"(?P<decorator>{spec['decorator']})")
+    words = spec.get("keywords", "").split()
+    if words:
+        alternation = "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+        parts.append(rf"(?P<keyword>\b(?:{alternation})\b)")
+    parts.append(r"(?P<number>\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)")
+    parts.append(r"(?P<func>\b[A-Za-z_]\w*(?=\s*\())")
+    flags = re.MULTILINE | (re.IGNORECASE if spec.get("ignore_case") else 0)
+    return re.compile("|".join(parts), flags)
+
+
+_PATTERN_CACHE: dict[str, object] = {}
+
+TAG_FOR_GROUP = {
+    "block": "syn_comment",
+    "triple": "syn_string",
+    "comment": "syn_comment",
+    "string": "syn_string",
+    "decorator": "syn_decorator",
+    "keyword": "syn_keyword",
+    "number": "syn_number",
+    "func": "syn_func",
+}
+
+
+def tokenize_source(text: str, language: str) -> list[tuple[str, int, int]]:
+    """Return [(tag, start, end), ...] for one file. Pure, no Tk."""
+    pattern = _PATTERN_CACHE.get(language)
+    if pattern is None:
+        pattern = _language_pattern(language)
+        _PATTERN_CACHE[language] = pattern
+    if pattern is None:
+        return []
+    spans = []
+    for match in pattern.finditer(text):
+        tag = TAG_FOR_GROUP.get(match.lastgroup or "")
+        if tag and match.end() > match.start():
+            spans.append((tag, match.start(), match.end()))
+    return spans
 
 
 # --------------------------------------------------------------------------- #
@@ -431,6 +775,7 @@ class TxtStudio(tk.Tk):
         self.title(APP_NAME)
         self.geometry("1040x660")
         self.minsize(700, 440)
+        self._apply_window_icon()
 
         self.folder: str | None = None
         self.current_path: str | None = None
@@ -442,9 +787,18 @@ class TxtStudio(tk.Tk):
         self.pending_new: set[str] = set()  # new files not yet written to disk
         self._iid_path: dict[str, str] = {}
         self._find_dialog: FindReplaceDialog | None = None
+        self.syntax_on = True                 # syntax colours
+        self.theme = "light"                  # "light" or "dark"
+        self._syntax_job = None               # pending re-highlight
+        self._syntax_configured = False
+        self._syntax_partial = False       # large file: only visible lines
 
         base = tkfont.nametofont("TkFixedFont").actual()
         self.editor_font = tkfont.Font(family=base["family"], size=12)
+        self.bold_editor_font = tkfont.Font(family=base["family"], size=12,
+                                            weight="bold")
+        self.italic_editor_font = tkfont.Font(family=base["family"], size=12,
+                                              slant="italic")
         self.ui_font = tkfont.nametofont("TkDefaultFont")
         self.bold_font = tkfont.Font(font=self.ui_font)
         self.bold_font.configure(weight="bold")
@@ -518,8 +872,9 @@ class TxtStudio(tk.Tk):
                                  show="headings", selectmode="browse")
         self.tree.heading("name", text="File", anchor="w")
         self.tree.heading("close", text="", anchor="center")
-        self.tree.column("name", anchor="w", width=250, minwidth=120, stretch=True)
-        self.tree.column("close", anchor="center", width=32, minwidth=32, stretch=False)
+        self.tree.column("name", anchor="w", width=200, minwidth=70, stretch=True)
+        self.tree.column("close", anchor="center", width=CLOSE_COL_WIDTH,
+                         minwidth=CLOSE_COL_WIDTH, stretch=False)
         self.tree.tag_configure("current", background=ROW_CURRENT_BG, font=self.bold_font)
 
         scroll = ttk.Scrollbar(list_wrap, orient="vertical", command=self.tree.yview)
@@ -557,6 +912,7 @@ class TxtStudio(tk.Tk):
         self.hbar.grid(row=1, column=1, sticky="ew")
 
         self.text.configure(yscrollcommand=self.on_yscroll, xscrollcommand=self.hbar.set)
+        self.configure_syntax_tags()
         self.text.tag_configure("goto", background=HIGHLIGHT_BG)
         self.text.tag_configure("match", background=MATCH_BG)
         self.text.tag_configure("match_current", background=MATCH_CURRENT_BG)
@@ -564,7 +920,9 @@ class TxtStudio(tk.Tk):
         paned.add(right, weight=4)
 
         # ---- events ---- #
+        self.tree.bind("<Configure>", self.fit_tree_columns)
         self.tree.bind("<Button-1>", self.on_tree_click)
+        self.tree.bind("<Button-3>", self.on_tree_right_click)
         self.tree.bind("<Double-Button-1>", self.on_tree_double_click)
         self.tree.bind("<Return>", self.on_list_open)
         self.tree.bind("<Delete>", self.on_list_close_key)
@@ -612,6 +970,22 @@ class TxtStudio(tk.Tk):
         edit_menu.add_command(label="Redo", command=self.redo, accelerator="Ctrl+Y")
         menubar.add_cascade(label="Edit", menu=edit_menu)
 
+        view_menu = tk.Menu(menubar, tearoff=0)
+        self.syntax_var = tk.BooleanVar(value=True)
+        self.dark_var = tk.BooleanVar(value=False)
+        view_menu.add_checkbutton(label="Syntax colours", variable=self.syntax_var,
+                                  command=self.toggle_syntax, accelerator="Ctrl+Shift+H")
+        view_menu.add_checkbutton(label="Dark theme", variable=self.dark_var,
+                                  command=self.toggle_theme, accelerator="Ctrl+Shift+D")
+        view_menu.add_separator()
+        view_menu.add_command(label="Larger text", command=lambda: self.change_font_size(1),
+                              accelerator="Ctrl++")
+        view_menu.add_command(label="Smaller text", command=lambda: self.change_font_size(-1),
+                              accelerator="Ctrl+-")
+        view_menu.add_command(label="Reset text size",
+                              command=lambda: self.change_font_size(0))
+        menubar.add_cascade(label="View", menu=view_menu)
+
         help_menu = tk.Menu(menubar, tearoff=0)
         help_menu.add_command(label="About", command=self.show_about)
         menubar.add_cascade(label="Help", menu=help_menu)
@@ -631,6 +1005,15 @@ class TxtStudio(tk.Tk):
             self.bind(f"<{mod}-Shift-O>", self._event(self.choose_folder))
             self.bind(f"<{mod}-Shift-o>", self._event(self.choose_folder))
             self.bind(f"<{mod}-q>", self._event(self.on_quit))
+        for mod in ("Control", "Command"):
+            self.bind(f"<{mod}-Shift-H>", self._event(self.toggle_syntax))
+            self.bind(f"<{mod}-Shift-h>", self._event(self.toggle_syntax))
+            self.bind(f"<{mod}-Shift-D>", self._event(self.toggle_theme))
+            self.bind(f"<{mod}-Shift-d>", self._event(self.toggle_theme))
+            for seq in (f"<{mod}-plus>", f"<{mod}-equal>", f"<{mod}-KP_Add>"):
+                self.bind(seq, self._event(lambda: self.change_font_size(1)))
+            for seq in (f"<{mod}-minus>", f"<{mod}-KP_Subtract>"):
+                self.bind(seq, self._event(lambda: self.change_font_size(-1)))
         self.bind("<F5>", self._event(self.rescan))
 
     @staticmethod
@@ -640,14 +1023,27 @@ class TxtStudio(tk.Tk):
             return "break"
         return handler
 
+    def _apply_window_icon(self) -> None:
+        """Titlebar / taskbar icon, embedded so a frozen exe keeps it too."""
+        try:
+            raw = base64.b64decode(ICON_PNG_B64)
+            self._icon_photo = tk.PhotoImage(data=raw)
+            self.iconphoto(True, self._icon_photo)
+        except Exception:
+            pass        # an old Tk without PNG support keeps the default
+
     # -- scrolling / gutter ----------------------------------------------- #
     def on_yscroll(self, first: str, last: str) -> None:
         self.vbar.set(first, last)
         self.redraw_gutter()
+        if self._syntax_partial:
+            self.schedule_syntax(80)
 
     def on_vscroll(self, *args) -> None:
         self.text.yview(*args)
         self.redraw_gutter()
+        if self._syntax_partial:
+            self.schedule_syntax(80)
 
     def redraw_gutter(self) -> None:
         self.gutter.delete("all")
@@ -661,14 +1057,126 @@ class TxtStudio(tk.Tk):
                 break
             y = info[1]
             number = index.split(".")[0]
+            theme = THEMES[self.theme]
             self.gutter.create_text(
                 46, y, anchor="ne", text=number, font=self.editor_font,
-                fill=GUTTER_FG_CURRENT if number == cursor_line else GUTTER_FG,
+                fill=theme["gutter_current"] if number == cursor_line
+                else theme["gutter_fg"],
             )
             nxt = self.text.index(f"{index}+1line")
             if nxt == index:
                 break
             index = nxt
+
+    # -- syntax colours, theme, text size ---------------------------------- #
+    def configure_syntax_tags(self) -> None:
+        """(Re)create the colour tags from the current theme."""
+        theme = THEMES[self.theme]
+        for tag, key in (("syn_comment", "comment"), ("syn_string", "string"),
+                         ("syn_keyword", "keyword"), ("syn_number", "number"),
+                         ("syn_decorator", "decorator"), ("syn_func", "func")):
+            options = {"foreground": theme[key]}
+            if tag == "syn_comment":
+                options["font"] = self.italic_editor_font
+            elif tag == "syn_keyword":
+                options["font"] = self.bold_editor_font
+            self.text.tag_configure(tag, **options)
+        self._syntax_configured = True
+
+    def apply_theme(self, name: str | None = None) -> None:
+        """Switch the editor between the light and dark palettes."""
+        if name:
+            self.theme = name
+        theme = THEMES[self.theme]
+        self.text.configure(background=theme["bg"], foreground=theme["fg"],
+                            insertbackground=theme["insert"],
+                            selectbackground=theme["sel_bg"],
+                            selectforeground=theme["sel_fg"])
+        self.gutter.configure(background=theme["gutter_bg"])
+        self.configure_syntax_tags()
+        if hasattr(self, "dark_var"):
+            self.dark_var.set(self.theme == "dark")
+        self.redraw_gutter()
+
+    def toggle_theme(self) -> None:
+        self.apply_theme("light" if self.theme == "dark" else "dark")
+        self.flash_status(f"{self.theme.capitalize()} theme")
+
+    def apply_syntax(self) -> None:
+        """Colour the open file according to its language."""
+        self.clear_syntax()
+        if not self.syntax_on or not self.current_path:
+            return
+        language = detect_language(self.current_path)
+        if language == "text":
+            return
+        content = self.text.get("1.0", "end-1c")
+        if not content:
+            return
+        if len(content) > MAX_HIGHLIGHT_CHARS:
+            # Too big to tag the whole buffer on every keystroke: colour the
+            # lines on screen and redo it as the user scrolls.
+            self._syntax_partial = True
+            self.highlight_visible(content, language)
+            return
+        self._syntax_partial = False
+        for tag, start, end in tokenize_source(content, language):
+            self.text.tag_add(tag, offset_to_index(content, start),
+                              offset_to_index(content, end))
+
+    def highlight_visible(self, content: str, language: str) -> None:
+        """Colour only the lines currently on screen (large-file path)."""
+        try:
+            height = int(self.text.winfo_height() or 0)
+            top = int(self.text.index("@0,0").split(".")[0])
+            bottom = int(self.text.index(f"@0,{max(height, 1)}").split(".")[0])
+        except (tk.TclError, ValueError, TypeError):
+            height, top, bottom = 0, 1, 200
+        if height < 10:                      # widget not mapped yet
+            top, bottom = 1, 200
+        lines = content.split("\n")
+        first = max(1, top - 30)
+        last = min(len(lines), bottom + 30)
+        offset = sum(len(line) + 1 for line in lines[:first - 1])
+        chunk = "\n".join(lines[first - 1:last])
+        for tag, start, end in tokenize_source(chunk, language):
+            self.text.tag_add(tag,
+                              offset_to_index(content, offset + start),
+                              offset_to_index(content, offset + end))
+
+    def clear_syntax(self) -> None:
+        for tag in SYNTAX_TAGS:
+            self.text.tag_remove(tag, "1.0", "end")
+
+    def schedule_syntax(self, delay: int = 220) -> None:
+        """Re-colour shortly after typing stops."""
+        if self._syntax_job is not None:
+            try:
+                self.after_cancel(self._syntax_job)
+            except tk.TclError:
+                pass
+        self._syntax_job = self.after(delay, self.run_scheduled_syntax)
+
+    def run_scheduled_syntax(self) -> None:
+        self._syntax_job = None
+        self.apply_syntax()
+
+    def toggle_syntax(self) -> None:
+        self.syntax_on = not self.syntax_on
+        if self.syntax_on:
+            self.apply_syntax()
+        else:
+            self.clear_syntax()
+        if hasattr(self, "syntax_var"):
+            self.syntax_var.set(self.syntax_on)
+        self.flash_status("Syntax colours " + ("on" if self.syntax_on else "off"))
+
+    def change_font_size(self, delta: int) -> None:
+        size = max(8, min(28, self.editor_font.cget("size") + delta))
+        for font in (self.editor_font, self.bold_editor_font, self.italic_editor_font):
+            font.configure(size=size)
+        self.redraw_gutter()
+        self.flash_status(f"Text size {size}")
 
     # -- folder / file list ------------------------------------------------ #
     def choose_folder(self) -> None:
@@ -726,6 +1234,28 @@ class TxtStudio(tk.Tk):
         for iid, path in self._iid_path.items():
             self.tree.item(iid, tags=("current",) if path == self.current_path else ())
 
+    def fit_tree_columns(self, event=None) -> None:
+        """Size the columns so the x column always sits at the right edge.
+
+        Without this, a narrow pane lets ttk clip the last column and the x
+        disappears; here the name column gives up width instead.
+        """
+        try:
+            width = self.tree.winfo_width()
+        except tk.TclError:
+            return
+        if width <= 1:                      # not mapped yet
+            return
+        name_width = max(60, width - CLOSE_COL_WIDTH - 6)
+        try:
+            if (int(self.tree.column("close", "width")) == CLOSE_COL_WIDTH
+                    and int(self.tree.column("name", "width")) == name_width):
+                return                      # already correct, avoid a loop
+            self.tree.column("close", width=CLOSE_COL_WIDTH, stretch=False)
+            self.tree.column("name", width=name_width, stretch=True)
+        except tk.TclError:
+            pass
+
     def path_for_row(self, iid: str | None) -> str | None:
         if not iid:
             return None
@@ -757,6 +1287,27 @@ class TxtStudio(tk.Tk):
             self.close_entry(self.path_for_row(row))
             return "break"
         return None
+
+    def on_tree_right_click(self, event=None) -> None:
+        """Right-click menu, so closing a row never depends on the x column."""
+        if event is None:
+            return
+        row = self.tree.identify_row(event.y)
+        if not row:
+            return
+        path = self.path_for_row(row)
+        if not path:
+            return
+        self.tree.selection_set(row)
+        self.tree.focus(row)
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(label="Open", command=lambda: self.open_file(path))
+        menu.add_command(label=f"Close {CLOSE_GLYPH}  (remove from list)",
+                         command=lambda: self.close_entry(path))
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
 
     def on_tree_double_click(self, event=None) -> str | None:
         if event is not None and self.tree.identify_column(event.x) == "#2":
@@ -910,6 +1461,7 @@ class TxtStudio(tk.Tk):
         self.retag_rows()
         self.select_current_in_list()
         self.text.focus_set()
+        self.apply_syntax()
         if self._find_dialog is not None:
             self._find_dialog.apply_highlights()
 
@@ -983,6 +1535,7 @@ class TxtStudio(tk.Tk):
         self.text.edit_modified(False)
         self.text.tag_remove("goto", "1.0", "end")
         self.clear_highlights()
+        self.clear_syntax()
         self.current_path = None
         self.dirty = False
         self.set_editor_enabled(False)
@@ -1024,6 +1577,7 @@ class TxtStudio(tk.Tk):
                 self.update_status()
             self.text.edit_modified(False)
             self.redraw_gutter()
+            self.schedule_syntax()
             if self._find_dialog is not None:
                 self._find_dialog.schedule_highlight()
 
@@ -1240,9 +1794,10 @@ class TxtStudio(tk.Tk):
         if self.current_path:
             line, col = self.text.index("insert").split(".")
             self.status_left.configure(text=self.current_path)
+            language = detect_language(self.current_path)
             self.status_right.configure(
                 text=f"Ln {line}, Col {int(col) + 1}   |   {self.encoding}   |   "
-                     f"{'modified' if self.dirty else 'saved'}")
+                     f"{language}   |   {'modified' if self.dirty else 'saved'}")
         else:
             self.status_left.configure(text="No file open")
             self.status_right.configure(text="")
