@@ -31,7 +31,9 @@ CODE_EXTENSIONS = TEXT_EXTENSIONS + (
     ".sh", ".bash", ".zsh", ".fish", ".bat", ".cmd", ".ps1",
 )
 
-place PythonPhotoAlbum.py in a folder (example:C:\Users\Admin\Desktop\work\Python\PythonApps)
+The text editor also does program syntax formatting for the major programming languages.
+
+place PythonTextEditor.py in a folder (example:C:\Users\Admin\Desktop\work\Python\PythonApps)
 
 along with txt_studio.ico and build_text_exe.bat.
 
