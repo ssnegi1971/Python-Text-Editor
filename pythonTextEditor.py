@@ -37,7 +37,7 @@ Keys:
     Ctrl+S  save            Ctrl+Shift+S  save as   Ctrl+W  close file
     Ctrl+F  find & replace  Ctrl+G  go to line      F5      rescan folder
     Ctrl+Shift+H  syntax colours on/off    Ctrl+Shift+D  dark theme
-    Ctrl+plus / Ctrl+minus  larger / smaller text
+    Ctrl+plus / Ctrl+minus  larger / smaller text      Ctrl+0  back to default
     Delete  remove the selected row from the left pane      Ctrl+Q  quit
 
 Notes:
@@ -537,6 +537,9 @@ THEMES = {
 }
 
 MAX_HIGHLIGHT_CHARS = 400_000
+DEFAULT_FONT_SIZE = 12
+MIN_FONT_SIZE = 8
+MAX_FONT_SIZE = 28
 
 
 def detect_language(path: str | None) -> str:
@@ -794,11 +797,11 @@ class TxtStudio(tk.Tk):
         self._syntax_partial = False       # large file: only visible lines
 
         base = tkfont.nametofont("TkFixedFont").actual()
-        self.editor_font = tkfont.Font(family=base["family"], size=12)
-        self.bold_editor_font = tkfont.Font(family=base["family"], size=12,
-                                            weight="bold")
-        self.italic_editor_font = tkfont.Font(family=base["family"], size=12,
-                                              slant="italic")
+        self.editor_font = tkfont.Font(family=base["family"], size=DEFAULT_FONT_SIZE)
+        self.bold_editor_font = tkfont.Font(family=base["family"],
+                                            size=DEFAULT_FONT_SIZE, weight="bold")
+        self.italic_editor_font = tkfont.Font(family=base["family"],
+                                              size=DEFAULT_FONT_SIZE, slant="italic")
         self.ui_font = tkfont.nametofont("TkDefaultFont")
         self.bold_font = tkfont.Font(font=self.ui_font)
         self.bold_font.configure(weight="bold")
@@ -983,7 +986,7 @@ class TxtStudio(tk.Tk):
         view_menu.add_command(label="Smaller text", command=lambda: self.change_font_size(-1),
                               accelerator="Ctrl+-")
         view_menu.add_command(label="Reset text size",
-                              command=lambda: self.change_font_size(0))
+                              command=self.reset_font_size, accelerator="Ctrl+0")
         menubar.add_cascade(label="View", menu=view_menu)
 
         help_menu = tk.Menu(menubar, tearoff=0)
@@ -1014,6 +1017,8 @@ class TxtStudio(tk.Tk):
                 self.bind(seq, self._event(lambda: self.change_font_size(1)))
             for seq in (f"<{mod}-minus>", f"<{mod}-KP_Subtract>"):
                 self.bind(seq, self._event(lambda: self.change_font_size(-1)))
+            for seq in (f"<{mod}-0>", f"<{mod}-KP_0>"):
+                self.bind(seq, self._event(self.reset_font_size))
         self.bind("<F5>", self._event(self.rescan))
 
     @staticmethod
@@ -1171,12 +1176,19 @@ class TxtStudio(tk.Tk):
             self.syntax_var.set(self.syntax_on)
         self.flash_status("Syntax colours " + ("on" if self.syntax_on else "off"))
 
-    def change_font_size(self, delta: int) -> None:
-        size = max(8, min(28, self.editor_font.cget("size") + delta))
+    def set_font_size(self, size: int) -> None:
+        """Apply one text size to the editor and its bold/italic variants."""
+        size = max(MIN_FONT_SIZE, min(MAX_FONT_SIZE, int(size)))
         for font in (self.editor_font, self.bold_editor_font, self.italic_editor_font):
             font.configure(size=size)
         self.redraw_gutter()
         self.flash_status(f"Text size {size}")
+
+    def change_font_size(self, delta: int) -> None:
+        self.set_font_size(self.editor_font.cget("size") + delta)
+
+    def reset_font_size(self) -> None:
+        self.set_font_size(DEFAULT_FONT_SIZE)
 
     # -- folder / file list ------------------------------------------------ #
     def choose_folder(self) -> None:
