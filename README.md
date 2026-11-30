@@ -31,7 +31,7 @@ CODE_EXTENSIONS = TEXT_EXTENSIONS + (
     ".sh", ".bash", ".zsh", ".fish", ".bat", ".cmd", ".ps1",
 )
 
-The text editor also does program syntax formatting for the major programming languages.
+The text editor also does program syntax coloring and formatting for the major programming languages.
 
 place PythonTextEditor.py in a folder (example:C:\Users\Admin\Desktop\work\Python\PythonApps)
 
