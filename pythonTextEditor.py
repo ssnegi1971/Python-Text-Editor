@@ -1210,6 +1210,22 @@ class TxtStudio(tk.Tk):
         self.folder = os.path.abspath(folder)
         self.rescan()
 
+    def ensure_listed(self) -> str | None:
+        """Give the open file a row in the left pane, or explain why it has none."""
+        if not self.current_path:
+            return None
+        if self.current_path in self.entries:
+            self.select_current_in_list()
+            return None
+        if self.folder and not is_inside(self.current_path, self.folder):
+            if self.current_path not in self.external:
+                self.external.append(self.current_path)
+                self.rescan()
+            return None
+        # inside the folder, but the file-type filter is hiding it
+        return (f"Saved, but {os.path.basename(self.current_path)} is hidden by "
+                f"the filter (Showing: {self.filter_var.get()}).")
+
     def rescan(self) -> None:
         if not self.folder:
             return
@@ -1489,13 +1505,15 @@ class TxtStudio(tk.Tk):
             return False
         self.text.edit_modified(False)
         self.dirty = False
+        note = None
         if self.current_path in self.pending_new:
             self.pending_new.discard(self.current_path)
             self.rescan()
-            self.select_current_in_list()
+            note = self.ensure_listed()
         self.update_title()
         self.update_status()
-        self.flash_status(f"Saved {os.path.basename(self.current_path)}")
+        self.apply_syntax()          # colours follow the file's real extension
+        self.flash_status(note or f"Saved {os.path.basename(self.current_path)}")
         return True
 
     def save_as(self) -> bool:
@@ -1525,7 +1543,9 @@ class TxtStudio(tk.Tk):
         self.update_title()
         self.update_status()
         self.rescan()
-        self.flash_status(f"Saved {os.path.basename(self.current_path)}")
+        note = self.ensure_listed()
+        self.apply_syntax()          # colours follow the file's real extension
+        self.flash_status(note or f"Saved {os.path.basename(self.current_path)}")
         return True
 
     def close_file(self) -> None:
@@ -1853,3 +1873,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
