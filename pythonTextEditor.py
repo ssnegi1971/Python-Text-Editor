@@ -58,6 +58,7 @@ import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 APP_NAME = "txt studio"
+APP_VERSION = "2026-12-10"      # shown in the title bar and in Help > Diagnostics
 DEFAULT_SUFFIX = ".txt"
 
 FILTER_TEXT_AND_CODE = "Text & code"
@@ -990,6 +991,7 @@ class TxtStudio(tk.Tk):
         menubar.add_cascade(label="View", menu=view_menu)
 
         help_menu = tk.Menu(menubar, tearoff=0)
+        help_menu.add_command(label="Diagnostics\u2026", command=self.show_diagnostics)
         help_menu.add_command(label="About", command=self.show_about)
         menubar.add_cascade(label="Help", menu=help_menu)
 
@@ -1435,24 +1437,32 @@ class TxtStudio(tk.Tk):
         self.flash_status(f"New file {name} \u2014 not on disk until you save it.")
 
     def open_any_file(self) -> None:
-        path = filedialog.askopenfilename(
-            title="Open file", parent=self,
+        """Pick one or more files. Each joins the left pane; the first opens."""
+        paths = filedialog.askopenfilenames(
+            title="Open file(s) - Ctrl-click or Shift-click for several",
+            parent=self,
             initialdir=self.folder or os.getcwd(),
             filetypes=[(FILTER_TEXT_AND_CODE, file_patterns(CODE_EXTENSIONS)),
                        (FILTER_TEXT_ONLY, file_patterns(TEXT_EXTENSIONS)),
                        ("All files", "*.*")])
-        if not path:
+        if not paths:
             return
-        path = os.path.abspath(path)
-        if path not in self.entries:
-            if not (self.folder and is_inside(path, self.folder)):
+        chosen = [os.path.abspath(p) for p in paths]
+
+        # Every chosen file gets a row. merge_entries drops duplicates, so
+        # files already inside the scanned folder are not listed twice.
+        for path in chosen:
+            if path not in self.external:
                 self.external.append(path)
-            self.rescan()
-            if path not in self.entries:      # e.g. a type the filter hides
-                self.entries.append(path)
-                self.refresh_list()
-        self.open_file(path)
+        self.rescan()
+
+        first = chosen[0]
+        self.open_file(first)
         self.select_current_in_list()
+        if len(chosen) > 1:
+            self.flash_status(
+                f"Opened {os.path.basename(first)} - {len(chosen) - 1} more "
+                f"added to the list.")
 
     # -- open / save / close ---------------------------------------------- #
     def open_file(self, path: str) -> None:
@@ -1818,9 +1828,9 @@ class TxtStudio(tk.Tk):
         if self.current_path:
             name = os.path.basename(self.current_path)
             marker = "\u2022 " if self.dirty else ""
-            self.title(f"{marker}{name} \u2014 {APP_NAME}")
+            self.title(f"{marker}{name} \u2014 {APP_NAME} {APP_VERSION}")
         else:
-            self.title(APP_NAME)
+            self.title(f"{APP_NAME} {APP_VERSION}")
 
     def update_status(self, event=None) -> None:
         if self.current_path:
@@ -1838,6 +1848,35 @@ class TxtStudio(tk.Tk):
     def flash_status(self, message: str, ms: int = 4000) -> None:
         self.status_left.configure(text=message)
         self.after(ms, self.update_status)
+
+    def diagnostics(self) -> str:
+        """A one-screen report: which build, which file, how many colours."""
+        lines = [f"{APP_NAME} {APP_VERSION}", ""]
+        lines.append(f"python        : {sys.version.split()[0]}")
+        lines.append(f"syntax colours: {'ON' if self.syntax_on else 'OFF'}")
+        lines.append(f"theme         : {self.theme}")
+        if not self.current_path:
+            lines.append("file          : (none open)")
+            return "\n".join(lines)
+        content = self.text.get("1.0", "end-1c")
+        language = detect_language(self.current_path)
+        spans = tokenize_source(content, language) if language != "text" else []
+        lines.append(f"file          : {self.current_path}")
+        lines.append(f"language      : {language}")
+        lines.append(f"characters    : {len(content):,}")
+        lines.append(f"token spans   : {len(spans):,}")
+        counts = {tag: len(self.text.tag_ranges(tag)) // 2 for tag in SYNTAX_TAGS}
+        lines.append(f"tags applied  : {sum(counts.values()):,}")
+        for tag, count in counts.items():
+            if count:
+                lines.append(f"   {tag:<14} {count:,}")
+        if self.syntax_on and language != "text" and not sum(counts.values()):
+            lines.append("")
+            lines.append("No colours were applied - send this report along.")
+        return "\n".join(lines)
+
+    def show_diagnostics(self) -> None:
+        messagebox.showinfo("Diagnostics", self.diagnostics(), parent=self)
 
     def show_about(self) -> None:
         messagebox.showinfo(
@@ -1873,4 +1912,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
